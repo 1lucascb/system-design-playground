@@ -1,0 +1,107 @@
+import { buildAnalysisPrompt, makeChallenge, parseChallengeResponse } from '../ai';
+import { exportDesignJson, parseDesignImport } from '../serialization';
+import { askConfiguredLLM, persist, saveRender, setScreen, state, triggerRender } from '../store';
+import { closeModal, toast } from '../ui/dom';
+import { openSettings } from '../modals/settingsModal';
+
+/** Downloads the current design state as a formatted JSON file. */
+export function exportDesignFile(): void {
+  const payload = exportDesignJson(state);
+  const slug =
+    state.challenge.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'architecture';
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Design exported as JSON');
+}
+
+/** Imports a JSON design file selected via the hidden file input. */
+export async function importDesignFile(input: HTMLInputElement): Promise<void> {
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const imported = parseDesignImport(text);
+    state.challenge = imported.challenge;
+    state.nodes = imported.nodes;
+    state.edges = imported.edges;
+    state.groups = imported.groups;
+    state.selected = '';
+    state.feedback = '';
+    saveRender();
+    toast('Design imported');
+  } catch {
+    toast('Invalid design JSON file');
+  } finally {
+    input.value = '';
+  }
+}
+
+/** Sends the current architecture to the configured AI provider for review. */
+export async function analyzeDesign(): Promise<void> {
+  if (!state.apiKey) {
+    openSettings();
+    toast('Connect a provider to request AI feedback');
+    return;
+  }
+  const btn = document.querySelector<HTMLButtonElement>('#analyze');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Reviewing…';
+  }
+  state.activeTab = 'feedback';
+  triggerRender();
+  const prompt = buildAnalysisPrompt(state);
+  try {
+    state.feedback = await askConfiguredLLM(prompt, 650);
+  } catch (err) {
+    state.feedback = `I couldn't reach ${state.provider}. Check your API key and provider connection, then try again.\n\n${err instanceof Error ? err.message : 'Network error'}`;
+  }
+  persist();
+  triggerRender();
+}
+
+/** Generates a new challenge (via AI if configured, or curated fallback) and resets the canvas. */
+export async function generateChallenge(
+  difficulty: string,
+  topic: string,
+  options: { closeActiveModal?: boolean } = {},
+): Promise<void> {
+  const btn = document.querySelector<HTMLButtonElement>('#generate-challenge');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = 'Thinking…';
+  }
+  const fallback = makeChallenge(difficulty, topic);
+  if (state.apiKey) {
+    try {
+      const result = await askConfiguredLLM(
+        `Create one system design exercise for a ${difficulty} learner focused on ${topic}. Return JSON only: {"title":"...","brief":"...","requirements":["...","...","..."]}. Keep requirements concrete and realistic.`,
+        450,
+      );
+      state.challenge = parseChallengeResponse(result, fallback, difficulty, topic);
+    } catch {
+      state.challenge = fallback;
+      toast('Could not reach provider. Loaded a curated challenge instead.');
+    }
+  } else {
+    state.challenge = fallback;
+  }
+  state.nodes = [];
+  state.edges = [];
+  state.groups = [];
+  state.selected = '';
+  state.feedback = '';
+  state.activeTab = 'problem';
+  persist();
+  if (options.closeActiveModal) closeModal();
+  setScreen('design');
+  triggerRender();
+}

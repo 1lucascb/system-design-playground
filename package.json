@@ -1,0 +1,19 @@
+{
+  "name": "system-design-playground",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.1",
+    "vitest": "^5.1.2"
+  }
+}

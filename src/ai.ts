@@ -1,0 +1,160 @@
+import type { Challenge, GroupItem, Provider, State } from './types';
+import { nodeName } from './catalog';
+import { getGroupMembers } from './geometry';
+
+export const providerDefaultModels: Record<Provider, string> = {
+  NVIDIA: 'meta/llama-3.1-70b-instruct',
+  Groq: 'llama-3.3-70b-versatile',
+  OpenRouter: 'meta-llama/llama-3.3-70b-instruct:free',
+};
+
+/** Returns a curated fallback challenge for the given difficulty and topic. */
+export function makeChallenge(difficulty: string, topic: string): Challenge {
+  const items: Record<string, [string, string, string[]]> = {
+    'High throughput': [
+      'Design a viral media feed',
+      'Build a social feed that can deliver new posts to millions of followers with low latency.',
+      [
+        'Publish a post and distribute it to followers',
+        'Serve a personalized feed in under 200 ms',
+        'Support celebrity accounts with 10M+ followers',
+        'Allow users to paginate through recent posts',
+      ],
+    ],
+    'Distributed locking': [
+      'Design a distributed job scheduler',
+      'Build a scheduler that lets many workers claim and execute jobs without duplicate work.',
+      [
+        'Schedule jobs for a future time',
+        'Ensure each job is executed at most once',
+        'Recover work after a worker crashes',
+        'Support retry policies and delayed jobs',
+      ],
+    ],
+    'Eventual consistency': [
+      'Design a globally available shopping cart',
+      'Build a shopping cart that remains usable across regions, even during network partitions.',
+      [
+        'Add and remove items from multiple devices',
+        'Keep cart writes available during regional outages',
+        'Resolve concurrent updates predictably',
+        'Make the cart feel fast worldwide',
+      ],
+    ],
+    'Async processing': [
+      'Design an image processing pipeline',
+      'Build a system that resizes and transforms user uploads asynchronously at scale.',
+      [
+        'Accept uploads up to 100 MB',
+        'Produce multiple image sizes',
+        'Retry failed processing safely',
+        'Notify users when assets are ready',
+      ],
+    ],
+    Caching: [
+      'Design a low-latency product catalog',
+      'Build a product catalog that can handle flash sales while serving fresh product information.',
+      [
+        'Serve product details under 100 ms',
+        'Handle 50K requests per second during peaks',
+        'Propagate price and inventory changes quickly',
+        'Keep serving through cache failures',
+      ],
+    ],
+    'Fault tolerance': [
+      'Design a resilient payment service',
+      'Build a payment platform that remains correct and available through dependency failures.',
+      [
+        'Authorize and capture payments',
+        'Prevent duplicate charges on retries',
+        'Reconcile uncertain payment outcomes',
+        'Continue operating during provider outages',
+      ],
+    ],
+    'Real-time systems': [
+      'Design a live collaboration service',
+      'Build a collaborative document editor where changes appear instantly for all active users.',
+      [
+        'Broadcast edits to active collaborators',
+        'Resolve concurrent edits without data loss',
+        'Reconnect users after network interruptions',
+        'Support 100K concurrent documents',
+      ],
+    ],
+    'Search & ranking': [
+      'Design an autocomplete service',
+      'Build search suggestions that feel instant and adapt to popular queries.',
+      [
+        'Return suggestions under 50 ms',
+        'Index new terms within minutes',
+        'Handle typo tolerant prefix search',
+        'Support 20K queries per second',
+      ],
+    ],
+  };
+  const [title, brief, requirements] = items[topic] ?? items['High throughput'];
+  return { title, brief, difficulty, topic, requirements };
+}
+
+/** Parses an LLM JSON challenge response, stripping markdown code fences. */
+export function parseChallengeResponse(raw: string, fallback: Challenge, difficulty: string, topic: string): Challenge {
+  const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
+  return { ...fallback, ...parsed, difficulty, topic };
+}
+
+/** Formats the current architecture state into an AI review prompt. */
+export function buildAnalysisPrompt(state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] }): string {
+  const groups = state.groups ?? [];
+  const groupSection = groups.length
+    ? `\n\nGroups / Clusters:\n${groups
+        .map(g => {
+          const members = getGroupMembers(g, state.nodes).map(m => m.name);
+          return `- ${g.name}: ${g.note || 'no note'}. Contains: ${members.length ? members.join(', ') : 'none'}`;
+        })
+        .join('\n')}`
+    : '';
+  return `You are a thoughtful system design interviewer. Review this candidate's architecture for the problem: ${state.challenge.title}. Brief: ${state.challenge.brief}\n\nComponents:\n${state.nodes.map(n => `- ${n.name} (${n.type}): ${n.detail}. Note: ${n.note || 'none'}`).join('\n')}\n\nConnections:\n${state.edges.map(e => `- ${nodeName(state.nodes, e.from)} -> ${nodeName(state.nodes, e.to)} via ${e.label}. Note: ${e.note || 'none'}`).join('\n')}${groupSection}\n\nGive concise, practical feedback in markdown: one strength, two key questions/trade-offs to explore, one likely bottleneck or failure mode, and one suggested next step. Be constructive, specific, and do not assume components the candidate has not drawn.`;
+}
+
+/** Sends a chat completion request to the configured LLM provider. */
+export async function askLLM(
+  provider: Provider,
+  apiKey: string,
+  model: string,
+  prompt: string,
+  maxTokens: number,
+  origin = typeof location !== 'undefined' ? location.origin : '',
+): Promise<string> {
+  const config: Record<Provider, { url: string; headers: Record<string, string> }> = {
+    NVIDIA: {
+      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    },
+    Groq: {
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    },
+    OpenRouter: {
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': origin,
+        'X-Title': 'System Design Playground',
+      },
+    },
+  };
+  const c = config[provider];
+  const res = await fetch(c.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...c.headers },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.6,
+      max_tokens: maxTokens,
+    }),
+  });
+  if (!res.ok) throw new Error(`Provider returned ${res.status}`);
+  const json = await res.json();
+  return json.choices?.[0]?.message?.content ?? 'No response returned.';
+}
