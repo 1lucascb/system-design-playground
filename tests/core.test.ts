@@ -14,6 +14,7 @@ import {
   makeChallenge,
   parseChallengeResponse,
   getGroupMembers,
+  DEFAULT_SYSTEM_PROMPT,
   buildDesignContext,
   buildAnalysisPrompt,
   buildChatMessages,
@@ -168,8 +169,15 @@ describe('buildDesignContext, buildAnalysisPrompt & buildChatMessages', () => {
     );
     expect(messages).toHaveLength(2);
     expect(messages[0].role).toBe('system');
+    expect(messages[0].content).toContain('<role>');
+    expect(messages[0].content).toContain('<task>');
+    expect(messages[0].content).toContain('<analysis_structure>');
+    expect(messages[0].content).toContain('<constraints>');
+    expect(messages[0].content).toContain('<architecture_context>');
+    expect(messages[0].content).toContain('Prefer plain text over markdown');
     expect(messages[0].content).toContain('Worker (Compute): Processes jobs');
     expect(messages[1]).toEqual({ role: 'user', content: 'Where is the bottleneck?' });
+    expect(DEFAULT_SYSTEM_PROMPT).toContain('Overall rating');
   });
 });
 

@@ -143,19 +143,42 @@ export function buildDesignContext(state: Pick<State, 'challenge' | 'nodes' | 'e
   return `Problem: ${challenge.title} (${challenge.difficulty} · ${challenge.topic})\nBrief: ${challenge.brief}${requirements}\n\nComponents:\n${components}\n\nConnections:\n${connections}${groupSection}`;
 }
 
+export const DEFAULT_SYSTEM_PROMPT = `<role>
+You are a concise, practical system design interviewer and architecture coach.
+</role>
+
+<task>
+Analyze the user's current architecture and answer follow-up questions based strictly on the provided architecture context.
+</task>
+
+<analysis_structure>
+When analyzing a design, cover these points briefly:
+- Covered so far: what requirements or flows the current design already addresses.
+- Good points: key strengths of the current architecture.
+- Bad points: missing pieces, bottlenecks, or single points of failure.
+- Overall rating: a score out of 10 with a one-sentence reason.
+- Next step: what should be improved next, or state clearly if the design is good as it is now.
+</analysis_structure>
+
+<constraints>
+Do not over-talk. Keep every point short and direct.
+Prefer plain text over markdown: avoid headings, bold/italic markers, and code blocks.
+Only reference components, connections, groups, and notes present in the architecture context; do not assume anything not drawn.
+</constraints>`;
+
 /** Formats the current architecture state into an AI review prompt. */
 export function buildAnalysisPrompt(state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] }): string {
-  return `You are a thoughtful system design interviewer. Review this candidate's architecture.\n\n${buildDesignContext(state)}\n\nGive concise, practical feedback in markdown: one strength, two key questions/trade-offs to explore, one likely bottleneck or failure mode, and one suggested next step. Be constructive, specific, and do not assume components the candidate has not drawn.`;
+  return `${DEFAULT_SYSTEM_PROMPT}\n\n<architecture_context>\n${buildDesignContext(state)}\n</architecture_context>`;
 }
 
-/** Builds the multi-turn chat message array with up-to-date architecture context in the system prompt. */
+/** Builds the multi-turn chat message array with the structured XML system prompt and latest architecture context. */
 export function buildChatMessages(
   state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] },
   history: ChatMessage[],
 ): ChatMessage[] {
   const systemMessage: ChatMessage = {
     role: 'system',
-    content: `You are a thoughtful system design interviewer and architecture coach. Help the user analyze and iterate on their current design based strictly on the architecture context below. Be concise, practical, and specific; use markdown formatting; do not assume components or connections that are not listed.\n\nCurrent Architecture Context:\n${buildDesignContext(state)}`,
+    content: `${DEFAULT_SYSTEM_PROMPT}\n\n<architecture_context>\n${buildDesignContext(state)}\n</architecture_context>`,
   };
   return [systemMessage, ...history];
 }
