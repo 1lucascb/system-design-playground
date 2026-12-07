@@ -163,3 +163,33 @@ body{background:radial-gradient(ellipse at 76% -12%,rgba(59,130,246,.14),transpa
 .chat-form textarea::placeholder{color:#6f7f99}
 .chat-form .button{align-self:flex-end;height:32px;padding:0 12px}
 @media(max-width:850px){.design-page.with-chat{flex-direction:column}.ai-chat-panel{width:100%;max-width:none;height:46vh;border-left:0;border-top:1px solid #1e2b42}}
+
+/* Collapsible sidebar & Problem Creator custom problem inputs */
+.sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 14px}
+.sidebar-top .workspace-label{padding:0 6px}
+.sidebar-toggle{width:28px;height:28px;border:1px solid #243147;border-radius:6px;background:#121a2a;color:#8a99b0;display:grid;place-items:center;flex:none;transition:.15s}
+.sidebar-toggle:hover{border-color:#60a5fa;color:#dbeafe}
+.sidebar-toggle i,.sidebar-toggle svg{width:15px;height:15px}
+.sidebar.collapsed{width:60px;padding:18px 8px}
+.sidebar.collapsed .sidebar-top{justify-content:center;padding:0 0 14px}
+.sidebar.collapsed .workspace-label,.sidebar.collapsed .nav-item span,.sidebar.collapsed .nav-dot,.sidebar.collapsed .sidebar-card{display:none}
+.sidebar.collapsed .nav-item{justify-content:center;padding:0}
+.main.sidebar-collapsed{margin-left:60px!important}
+.creator-card .segmented{margin-top:12px}
+.creator-card .form-label textarea{display:block;width:100%;margin-top:7px;border-radius:5px;border:1px solid #283750;background:#0e1523;color:#eef4ff;padding:9px 11px;font:11px/1.5 'DM Sans',sans-serif;resize:vertical;outline:none}
+.creator-card .form-label textarea:focus,.creator-card .form-label input:focus{border-color:#60a5fa}
+.custom-checkbox{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:11px;color:#93a5be;cursor:pointer}
+.custom-checkbox input{accent-color:#3b82f6;width:14px;height:14px;margin:0}
+.requirement-empty{color:#8a99b0;font-style:italic}
+.danger-button{border:1px solid #692c30;background:#2a1619;color:#fca5a5}
+.danger-button:hover{border-color:#f87171;background:#3b1c1e;color:#fecaca}
+.canvas-problem-title{border:1px solid #283750;background:#162033;color:#bfdbfe;border-radius:999px;padding:4px 10px;font-size:10px;font-weight:500;margin-left:4px;cursor:pointer;transition:.15s;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas-problem-title:hover{border-color:#60a5fa;background:#1b2d4a;color:#eff6ff}
+.problem-modal-meta{display:flex;align-items:center;gap:6px;margin-top:6px!important}
+.problem-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid #283750;background:#162033;color:#93c5fd;font:500 9px var(--mono)}
+.problem-modal-body{margin-top:14px;max-height:52vh;overflow-y:auto}
+.problem-modal-brief{margin:8px 0 14px;font-size:12px;line-height:1.65;color:#dce6f7;white-space:pre-wrap}
+.problem-modal-reqs{margin-top:8px;margin-bottom:0}
+.node-edit{position:absolute;top:7px;right:8px;width:20px;height:20px;border:0;border-radius:4px;background:transparent;color:#8a99b0;font-size:11px;display:grid;place-items:center;opacity:0;transition:.15s}
+.arch-node:hover .node-edit,.arch-node.selected .node-edit{opacity:1}
+.node-edit:hover{background:#1b2d4a;color:#dbeafe}

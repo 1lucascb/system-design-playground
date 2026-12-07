@@ -1,4 +1,4 @@
-import { buildChatMessages, makeChallenge, parseChallengeResponse } from '../ai';
+import { CHALLENGE_RESPONSE_FORMAT, buildChatMessages, makeChallenge, parseChallengeResponse } from '../ai';
 import { exportDesignJson, parseDesignImport } from '../serialization';
 import {
   askConfiguredLLM,
@@ -120,11 +120,11 @@ export async function sendChatMessage(text: string): Promise<void> {
   triggerRender();
 }
 
-/** Generates a new challenge (via AI if configured, or curated fallback) and resets the canvas. */
+/** Generates a new challenge (via AI structured output if configured, or curated fallback) and resets the canvas. */
 export async function generateChallenge(
   difficulty: string,
   topic: string,
-  options: { closeActiveModal?: boolean } = {},
+  options: { closeActiveModal?: boolean; customPrompt?: string } = {},
 ): Promise<void> {
   const btn = document.querySelector<HTMLButtonElement>('#generate-challenge');
   if (btn) {
@@ -132,12 +132,20 @@ export async function generateChallenge(
     btn.innerHTML = 'Thinking…';
   }
   const fallback = makeChallenge(difficulty, topic);
+  const customFocus = options.customPrompt?.trim()
+    ? ` Focus specifically on this user description: ${options.customPrompt.trim()}.`
+    : '';
+  const prompt = `Create one system design exercise for a ${difficulty} learner focused on ${topic}.${customFocus} Return JSON only: {"title":"...","brief":"...","requirements":["...","...","..."]}. Keep requirements concrete and realistic.`;
+
   if (state.apiKey) {
     try {
-      const result = await askConfiguredLLM(
-        `Create one system design exercise for a ${difficulty} learner focused on ${topic}. Return JSON only: {"title":"...","brief":"...","requirements":["...","...","..."]}. Keep requirements concrete and realistic.`,
-        450,
-      );
+      let result: string;
+      try {
+        result = await askConfiguredLLM(prompt, 450, { responseFormat: CHALLENGE_RESPONSE_FORMAT });
+      } catch {
+        // Fallback for providers/models that do not support json_schema response_format.
+        result = await askConfiguredLLM(prompt, 450);
+      }
       state.challenge = parseChallengeResponse(result, fallback, difficulty, topic);
     } catch {
       state.challenge = fallback;
@@ -158,4 +166,47 @@ export async function generateChallenge(
   if (options.closeActiveModal) closeModal();
   setScreen('design');
   triggerRender();
+}
+
+/** Saves a user-authored free-text problem so the AI can evaluate the canvas design against it. */
+export function createCustomChallenge(input: {
+  title: string;
+  brief: string;
+  difficulty: string;
+  topic: string;
+  clearCanvas?: boolean;
+}): void {
+  const brief = input.brief.trim();
+  if (!brief) {
+    toast('Enter a problem description');
+    return;
+  }
+  const requirements = brief
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => /^([-*]|\d+[.)])\s+/.test(line))
+    .map(line => line.replace(/^([-*]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean);
+
+  state.challenge = {
+    title: input.title.trim() || 'Custom architecture problem',
+    difficulty: input.difficulty || 'Custom',
+    topic: input.topic || 'Custom',
+    brief,
+    requirements,
+  };
+  if (input.clearCanvas) {
+    state.nodes = [];
+    state.edges = [];
+    state.groups = [];
+    state.selected = '';
+  }
+  state.feedback = '';
+  state.chatMessages = [];
+  state.activeTab = 'problem';
+  setChatOpen(false);
+  persist();
+  setScreen('design');
+  triggerRender();
+  toast('Custom problem saved');
 }

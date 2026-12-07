@@ -10,15 +10,12 @@ export type NodeItem = {
   note: string;
 };
 
-export type EdgeKind = 'request' | 'async' | 'replication' | 'stream';
-
 export type EdgeItem = {
   id: string;
   from: string;
   to: string;
   label: string;
   note: string;
-  kind?: EdgeKind;
 };
 
 export type GroupItem = {

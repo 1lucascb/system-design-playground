@@ -1,6 +1,6 @@
 import type { ChatMessage, State } from './types';
 import { loadState, persistState } from './state/storage';
-import { askLLM } from './ai';
+import { askLLM, type ResponseFormat } from './ai';
 
 export type Screen = 'design' | 'challenges';
 
@@ -15,6 +15,7 @@ export const viewport = {
 let currentScreen: Screen = 'design';
 let chatOpen = false;
 let chatLoading = false;
+let sidebarCollapsed = false;
 let renderCallback: (() => void) | null = null;
 
 /** Registers the top-level render callback used by state mutations. */
@@ -51,6 +52,14 @@ export function setChatLoading(next: boolean): void {
   chatLoading = next;
 }
 
+export function isSidebarCollapsed(): boolean {
+  return sidebarCollapsed;
+}
+
+export function setSidebarCollapsed(next: boolean): void {
+  sidebarCollapsed = next;
+}
+
 /** Saves current state to localStorage. */
 export function persist(): void {
   persistState(localStorage, state);
@@ -83,6 +92,10 @@ export function deleteSelected(): void {
 }
 
 /** Sends a prompt or chat history using the currently configured AI provider and model. */
-export function askConfiguredLLM(input: string | ChatMessage[], maxTokens: number): Promise<string> {
-  return askLLM(state.provider, state.apiKey, state.model, input, maxTokens);
+export function askConfiguredLLM(
+  input: string | ChatMessage[],
+  maxTokens: number,
+  options?: { responseFormat?: ResponseFormat },
+): Promise<string> {
+  return askLLM(state.provider, state.apiKey, state.model, input, maxTokens, undefined, options);
 }

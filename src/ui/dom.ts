@@ -13,6 +13,8 @@ const ICON_MAP: Record<string, string> = {
   brief: 'notebook-tabs',
   nodes: 'boxes',
   fit: 'maximize-2',
+  collapse: 'panel-left-close',
+  expand: 'panel-left-open',
 };
 
 /** Returns a Lucide icon placeholder element string. */

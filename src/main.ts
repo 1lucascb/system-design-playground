@@ -1,6 +1,15 @@
 import './style.css';
 import './workspace.css';
-import { deleteSelected, getScreen, isChatOpen, registerRender, setScreen, state } from './store';
+import {
+  deleteSelected,
+  getScreen,
+  isChatOpen,
+  isSidebarCollapsed,
+  registerRender,
+  setScreen,
+  setSidebarCollapsed,
+  state,
+} from './store';
 import { icon, isModalOpen, isTypingTarget, refreshIcons } from './ui/dom';
 import { applyViewport, drawEdges, renderDesignPage } from './canvas/render';
 import { wireCanvasInteractions } from './canvas/interactions';
@@ -14,15 +23,17 @@ import { analyzeDesign, exportDesignFile, importDesignFile, sendChatMessage } fr
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 function renderSidebar(design: boolean): string {
-  return `<aside class="sidebar">
-    <a class="brand" href="#"><span class="brand-mark">s<span>.</span></span><span>system<span class="brand-light">playground</span></span></a>
-    <div class="workspace-label">WORKSPACE</div>
-    <button class="nav-item ${design ? 'active' : ''}" id="nav-design">${icon('grid')}<span>Design canvas</span>${design ? '<span class="nav-dot"></span>' : ''}</button>
-    <button class="nav-item ${!design ? 'active' : ''}" id="nav-challenges">${icon('brief')}<span>Problem creator</span>${!design ? '<span class="nav-dot"></span>' : ''}</button>
-    <button class="nav-item" id="open-settings">${icon('settings')}<span>AI provider</span></button>
+  const collapsed = isSidebarCollapsed();
+  return `<aside class="sidebar${collapsed ? ' collapsed' : ''}">
+    <div class="sidebar-top">
+      <div class="workspace-label">WORKSPACE</div>
+      <button class="sidebar-toggle" id="toggle-sidebar" type="button" title="${collapsed ? 'Expand sidebar' : 'Minimize sidebar'}" aria-label="${collapsed ? 'Expand sidebar' : 'Minimize sidebar'}">${icon(collapsed ? 'expand' : 'collapse')}</button>
+    </div>
+    <button class="nav-item ${design ? 'active' : ''}" id="nav-design" title="Design canvas">${icon('grid')}<span>Design canvas</span>${design ? '<span class="nav-dot"></span>' : ''}</button>
+    <button class="nav-item ${!design ? 'active' : ''}" id="nav-challenges" title="Problem creator">${icon('brief')}<span>Problem creator</span>${!design ? '<span class="nav-dot"></span>' : ''}</button>
+    <button class="nav-item" id="open-settings" title="AI provider">${icon('settings')}<span>AI provider</span></button>
     <div class="sidebar-spacer"></div>
     <div class="sidebar-card"><div class="tiny-orbit">✳</div><div class="sidebar-card-title">Better systems<br>start with practice.</div><div class="sidebar-card-copy">Design, question, repeat.</div></div>
-    <div class="profile"><div class="avatar">F</div><div><strong>My workspace</strong><span>Saved locally</span></div><span class="online-dot"></span></div>
   </aside>`;
 }
 
@@ -31,6 +42,10 @@ function renderTopbar(): string {
 }
 
 function wireShell(): void {
+  document.querySelector('#toggle-sidebar')?.addEventListener('click', () => {
+    setSidebarCollapsed(!isSidebarCollapsed());
+    render();
+  });
   document.querySelector('#nav-design')?.addEventListener('click', () => {
     setScreen('design');
     render();
@@ -60,9 +75,11 @@ function wireShell(): void {
 function render(): void {
   const design = getScreen() === 'design';
   const chatOpen = design && isChatOpen();
+  const collapsed = isSidebarCollapsed();
+  const mainClass = `main${chatOpen ? ' chat-open' : collapsed ? ' sidebar-collapsed' : ''}`;
   app.innerHTML =
     (chatOpen ? '' : renderSidebar(design)) +
-    `<main class="main${chatOpen ? ' chat-open' : ''}">${!design ? renderTopbar() : ''}${design ? renderDesignPage() : renderChallengesPage()}</main><div id="modal-root"></div><div class="toast" id="toast"></div>`;
+    `<main class="${mainClass}">${!design ? renderTopbar() : ''}${design ? renderDesignPage() : renderChallengesPage()}</main><div id="modal-root"></div><div class="toast" id="toast"></div>`;
 
   if (design) {
     applyViewport();

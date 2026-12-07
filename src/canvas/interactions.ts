@@ -1,10 +1,12 @@
-import type { GroupItem } from '../types';
 import { portCoords, screenToWorld, zoomAtPoint } from '../geometry';
 import { persist, saveRender, state, updateSaved, viewport } from '../store';
 import { applyViewport, drawEdges, getConnectPreview, setConnectPreview } from './render';
 import { openEdgeEditor } from '../modals/edgeEditor';
 import { openGroupEditor } from '../modals/groupEditor';
+import { openNodeEditor } from '../modals/nodeEditor';
 import { openComponentPicker } from '../modals/componentPicker';
+import { openProblemReminder } from '../modals/problemModal';
+import { toast } from '../ui/dom';
 
 let drag: { id: string; x: number; y: number; nx: number; ny: number; moved: boolean } | null = null;
 let groupDrag: { id: string; x: number; y: number; gx: number; gy: number; moved: boolean } | null = null;
@@ -167,9 +169,8 @@ function endConnect(e: PointerEvent): void {
         id: crypto.randomUUID(),
         from: connectDrag.fromId,
         to: targetId,
-        label: 'Request',
+        label: '',
         note: '',
-        kind: 'request',
       });
       setConnectPreview(null);
       saveRender();
@@ -182,7 +183,7 @@ function endConnect(e: PointerEvent): void {
 
 function startDrag(e: PointerEvent): void {
   const el = e.currentTarget as HTMLElement;
-  if ((e.target as HTMLElement).closest('[data-delete-node], .node-port')) return;
+  if ((e.target as HTMLElement).closest('[data-edit-node], .node-port')) return;
   const n = state.nodes.find(x => x.id === el.dataset.node);
   if (!n) return;
   drag = { id: n.id, x: e.clientX, y: e.clientY, nx: n.x, ny: n.y, moved: false };
@@ -218,21 +219,10 @@ function endDrag(e: PointerEvent): void {
 
 /** Attaches all canvas toolbar, viewport, node, edge, and group event handlers. */
 export function wireCanvasInteractions(): void {
+  document.querySelector('#canvas-problem-trigger')?.addEventListener('click', openProblemReminder);
   document.querySelector('#add-component')?.addEventListener('click', openComponentPicker);
   document.querySelector('#add-group')?.addEventListener('click', () => {
-    const g: GroupItem = {
-      id: crypto.randomUUID(),
-      name: 'Cluster / Group',
-      note: '',
-      x: 120,
-      y: 90,
-      width: 320,
-      height: 220,
-    };
-    state.groups.push(g);
-    state.selected = g.id;
-    saveRender();
-    openGroupEditor(g.id);
+    openGroupEditor();
   });
 
   document.querySelector('#zoom-indicator')?.addEventListener('click', () => {
@@ -252,6 +242,22 @@ export function wireCanvasInteractions(): void {
     viewport.panY = 0;
     viewport.zoom = 1;
     saveRender();
+  });
+
+  document.querySelector('#clear-canvas')?.addEventListener('click', () => {
+    if (!state.nodes.length && !state.edges.length && !state.groups.length) {
+      toast('Canvas is already empty');
+      return;
+    }
+    state.nodes = [];
+    state.edges = [];
+    state.groups = [];
+    state.selected = '';
+    viewport.panX = 0;
+    viewport.panY = 0;
+    viewport.zoom = 1;
+    saveRender();
+    toast('Canvas cleared');
   });
 
   const canvasEl = document.querySelector<HTMLElement>('#canvas');
@@ -294,7 +300,18 @@ export function wireCanvasInteractions(): void {
       state.selected = el.dataset.node!;
       saveRender();
     });
+    el.addEventListener('dblclick', ev => {
+      ev.stopPropagation();
+      openNodeEditor(el.dataset.node!);
+    });
   });
+
+  document.querySelectorAll<HTMLElement>('[data-edit-node]').forEach(btn =>
+    btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      openNodeEditor(btn.dataset.editNode!);
+    }),
+  );
 
   document.querySelectorAll<HTMLElement>('[data-group-drag]').forEach(el => el.addEventListener('pointerdown', startGroupDrag));
   document.querySelectorAll<HTMLElement>('[data-resize-group]').forEach(el => el.addEventListener('pointerdown', startGroupResize));
@@ -317,17 +334,6 @@ export function wireCanvasInteractions(): void {
     el.addEventListener('click', ev => {
       ev.stopPropagation();
       state.selected = el.dataset.group!;
-      saveRender();
-    }),
-  );
-
-  document.querySelectorAll<HTMLElement>('[data-delete-node]').forEach(btn =>
-    btn.addEventListener('click', ev => {
-      ev.stopPropagation();
-      const id = btn.dataset.deleteNode!;
-      state.nodes = state.nodes.filter(n => n.id !== id);
-      state.edges = state.edges.filter(e => e.from !== id && e.to !== id);
-      state.selected = '';
       saveRender();
     }),
   );

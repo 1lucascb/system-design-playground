@@ -122,10 +122,9 @@ export function buildDesignContext(state: Pick<State, 'challenge' | 'nodes' | 'e
         .map(e => {
           const from = nodeName(nodes, e.from);
           const to = nodeName(nodes, e.to);
-          const kind = (e.kind ?? 'request').toUpperCase();
           const label = e.label ? ` (${e.label})` : '';
           const note = e.note ? ` with an additional note of: ${e.note}` : '';
-          return `- ${from} and ${to} are connected with ${kind}${label}${note}`;
+          return `- ${from} and ${to} are connected${label}${note}`;
         })
         .join('\n')
     : '- None yet';
@@ -183,6 +182,38 @@ export function buildChatMessages(
   return [systemMessage, ...history];
 }
 
+export type ResponseFormat =
+  | { type: 'json_object' }
+  | {
+      type: 'json_schema';
+      json_schema: {
+        name: string;
+        strict?: boolean;
+        schema: Record<string, unknown>;
+      };
+    };
+
+export const CHALLENGE_RESPONSE_FORMAT: ResponseFormat = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'system_design_challenge',
+    strict: true,
+    schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        brief: { type: 'string' },
+        requirements: {
+          type: 'array',
+          items: { type: 'string' },
+        },
+      },
+      required: ['title', 'brief', 'requirements'],
+      additionalProperties: false,
+    },
+  },
+};
+
 /** Sends a chat completion request to the configured LLM provider. */
 export async function askLLM(
   provider: Provider,
@@ -191,6 +222,7 @@ export async function askLLM(
   input: string | ChatMessage[],
   maxTokens: number,
   origin = typeof location !== 'undefined' ? location.origin : '',
+  options?: { responseFormat?: ResponseFormat },
 ): Promise<string> {
   const messages: ChatMessage[] = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
   const config: Record<Provider, { url: string; headers: Record<string, string> }> = {
@@ -212,15 +244,20 @@ export async function askLLM(
     },
   };
   const c = config[provider];
+  const payload: Record<string, unknown> = {
+    model,
+    messages,
+    temperature: 0.3,
+    max_tokens: maxTokens,
+  };
+  if (options?.responseFormat) {
+    payload.response_format = options.responseFormat;
+  }
+
   const res = await fetch(c.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...c.headers },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.3,
-      max_tokens: maxTokens,
-    }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`Provider returned ${res.status}`);
   const json = await res.json();

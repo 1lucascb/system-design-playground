@@ -9,6 +9,13 @@ test.beforeEach(async ({ page }) => {
 test.describe('Design Canvas', () => {
   test('loads the default URL shortener architecture with AWS category colors and SVG connections', async ({ page }) => {
     await expect(page.locator('#nav-design')).toHaveClass(/active/);
+    await expect(page.locator('.sidebar a.brand')).toHaveCount(0);
+    await expect(page.locator('.sidebar .profile')).toHaveCount(0);
+
+    await page.click('#toggle-sidebar');
+    await expect(page.locator('.sidebar')).toHaveClass(/collapsed/);
+    await page.click('#toggle-sidebar');
+    await expect(page.locator('.sidebar')).not.toHaveClass(/collapsed/);
     await expect(page.locator('.canvas-problem-title')).toHaveText('Design a URL shortener');
     await expect(page.locator('.canvas-count')).toHaveText('5 components · 4 connections');
     await expect(page.locator('.arch-node')).toHaveCount(5);
@@ -19,6 +26,13 @@ test.describe('Design Canvas', () => {
     await expect(page.locator('[data-node="db"]')).toHaveClass(/database/);
     await expect(page.locator('[data-node="cache"]')).toHaveClass(/database/);
     await expect(page.locator('[data-node="client"]')).toHaveClass(/client/);
+
+    await page.click('#canvas-problem-trigger');
+    await expect(page.locator('.modal h2')).toHaveText('Design a URL shortener');
+    await expect(page.locator('.problem-modal-brief')).toContainText('turns long URLs into short links');
+    await expect(page.locator('.problem-modal-reqs li')).toHaveCount(4);
+    await page.click('.modal-foot [data-close]');
+    await expect(page.locator('.modal')).toHaveCount(0);
   });
 
   test('deletes a selected component when pressing the Delete key', async ({ page }) => {
@@ -62,7 +76,9 @@ test.describe('Design Canvas', () => {
     await expect(page.locator('.arch-node')).toHaveCount(6);
 
     const glacierNode = page.locator('.arch-node', { hasText: 'S3 Glacier Instant' });
-    await glacierNode.locator('[data-delete-node]').click({ force: true });
+    await expect(glacierNode.locator('[data-delete-node]')).toHaveCount(0);
+    await glacierNode.locator('[data-edit-node]').click({ force: true });
+    await page.click('#delete-active-node');
 
     await expect(page.locator('.arch-node')).toHaveCount(5);
     await expect(page.locator('.canvas-count')).toHaveText('5 components · 4 connections');
@@ -85,22 +101,25 @@ test.describe('Design Canvas', () => {
     await page.mouse.up();
 
     await expect(page.locator('.canvas-count')).toHaveText('5 components · 5 connections');
-    await expect(page.locator('#connections path.edge-request')).toHaveCount(5);
+    await expect(page.locator('#connections path.edge-line')).toHaveCount(5);
 
-    const newEdgeLabel = page.locator('#connections text[data-edge]', { hasText: 'Request' });
-    await newEdgeLabel.click();
+    await page.locator('#connections path[data-edge]').last().dispatchEvent('click');
 
     await expect(page.locator('.modal h2')).toContainText('Web & mobile clients → Redis cache');
+    await expect(page.locator('[data-active-edge-kind]')).toHaveCount(0);
     await page.locator('[data-active-edge-note]').fill('Warm cache on login');
-    await page.locator('[data-active-edge-kind]').selectOption('stream');
     await page.locator('[data-active-edge-label]').fill('Cache events');
     await page.locator('.modal-foot [data-close]').click();
 
     await expect(page.locator('#connections text[data-edge]', { hasText: 'Cache events' })).toBeVisible();
-    await expect(page.locator('#connections path.edge-stream')).toHaveCount(1);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#connections text[data-edge]', { hasText: 'Cache events' })).toBeVisible();
+
+    await page.locator('#connections text[data-edge]', { hasText: 'Cache events' }).click();
+    await page.click('#delete-active-edge');
+    await expect(page.locator('.canvas-count')).toHaveText('5 components · 4 connections');
+    await expect(page.locator('#connections text[data-edge]', { hasText: 'Cache events' })).toHaveCount(0);
   });
 
   test('zooms with mouse wheel and pans by dragging empty canvas without Space', async ({ page }) => {
@@ -132,10 +151,13 @@ test.describe('Design Canvas', () => {
     expect(resetTransform).toBe('translate(0px, 0px) scale(1)');
   });
 
-  test('adds a group square, edits its name and note, and deletes it with Delete key', async ({ page }) => {
+  test('adds a group square only on Done, edits its name and note, and deletes it with Delete key', async ({ page }) => {
     await page.click('#add-group');
-    await expect(page.locator('.modal h2')).toHaveText('Edit group');
+    await expect(page.locator('.modal h2')).toHaveText('New group');
+    await page.click('.modal-head [data-close]');
+    await expect(page.locator('.arch-group')).toHaveCount(0);
 
+    await page.click('#add-group');
     await page.fill('#group-name-input', 'RDS Cluster');
     await page.fill('#group-note-input', 'Multi-AZ primary with 2 read replicas');
     await page.click('#group-done');
@@ -149,6 +171,25 @@ test.describe('Design Canvas', () => {
     await expect(group).toHaveClass(/selected/);
     await page.keyboard.press('Delete');
     await expect(page.locator('.arch-group')).toHaveCount(0);
+  });
+
+  test('edits a component node label, subtitle, and description', async ({ page }) => {
+    await page.locator('[data-node="app"]').dblclick();
+    await expect(page.locator('.modal h2')).toHaveText('Edit component');
+
+    await page.fill('#node-name-input', 'Link Redirector');
+    await page.fill('#node-detail-input', 'Go · 10k RPS');
+    await page.fill('#node-note-input', 'Handles 301/302 redirects and hashing');
+    await page.click('.modal-foot [data-close]');
+
+    const appNode = page.locator('[data-node="app"]');
+    await expect(appNode.locator('.node-label strong')).toHaveText('Link Redirector');
+    await expect(appNode.locator('.node-label span')).toHaveText('Go · 10k RPS');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-node="app"] .node-label strong')).toHaveText('Link Redirector');
+    await page.locator('[data-node="app"] [data-edit-node]').click({ force: true });
+    await expect(page.locator('#node-note-input')).toHaveValue('Handles 301/302 redirects and hashing');
   });
 
   test('exports and imports the architecture design as JSON', async ({ page }) => {
@@ -219,6 +260,11 @@ test.describe('Design Canvas', () => {
     await page.click('#fit-canvas');
     await expect(clientNode).toHaveCSS('left', '56px');
     await expect(clientNode).toHaveCSS('top', '98px');
+
+    await page.click('#clear-canvas');
+    await expect(page.locator('.arch-node')).toHaveCount(0);
+    await expect(page.locator('#connections path[data-edge]')).toHaveCount(0);
+    await expect(page.locator('.canvas-count')).toHaveText('0 components · 0 connections');
   });
 });
 
@@ -235,6 +281,15 @@ test.describe('Problem Creator & AI Provider', () => {
     await expect(page.locator('#nav-design')).toHaveClass(/active/);
     await expect(page.locator('.canvas-problem-title')).toHaveText('Design a low-latency product catalog');
     await expect(page.locator('.canvas-count')).toHaveText('0 components · 0 connections');
+
+    await page.click('#nav-challenges');
+    await page.click('[data-creator-mode="custom"]');
+    await page.fill('#custom-title', 'Custom Notification Hub');
+    await page.fill('#custom-problem-text', 'Deliver push and email alerts with at-least-once delivery.');
+    await page.click('#save-custom-challenge');
+
+    await expect(page.locator('#nav-design')).toHaveClass(/active/);
+    await expect(page.locator('.canvas-problem-title')).toHaveText('Custom Notification Hub');
   });
 
   test('configures AI provider settings and prompts when analyzing without a key', async ({ page }) => {
@@ -259,6 +314,7 @@ test.describe('Problem Creator & AI Provider', () => {
     await page.route('https://integrate.api.nvidia.com/v1/chat/completions', async route => {
       const body = route.request().postDataJSON();
       if (body.messages[0].content.includes('Return JSON only')) {
+        expect(body.response_format?.type).toBe('json_schema');
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
