@@ -1,4 +1,4 @@
-import type { EdgeKind, State } from './types';
+import type { ChatMessage, State } from './types';
 import { loadState, persistState } from './state/storage';
 import { askLLM } from './ai';
 
@@ -13,7 +13,8 @@ export const viewport = {
 };
 
 let currentScreen: Screen = 'design';
-let currentEdgeKind: EdgeKind = 'request';
+let chatOpen = false;
+let chatLoading = false;
 let renderCallback: (() => void) | null = null;
 
 /** Registers the top-level render callback used by state mutations. */
@@ -34,12 +35,20 @@ export function setScreen(next: Screen): void {
   currentScreen = next;
 }
 
-export function getEdgeKind(): EdgeKind {
-  return currentEdgeKind;
+export function isChatOpen(): boolean {
+  return chatOpen;
 }
 
-export function setEdgeKind(next: EdgeKind): void {
-  currentEdgeKind = next;
+export function setChatOpen(next: boolean): void {
+  chatOpen = next;
+}
+
+export function isChatLoading(): boolean {
+  return chatLoading;
+}
+
+export function setChatLoading(next: boolean): void {
+  chatLoading = next;
 }
 
 /** Saves current state to localStorage. */
@@ -73,7 +82,7 @@ export function deleteSelected(): void {
   saveRender();
 }
 
-/** Sends a prompt using the currently configured AI provider and model. */
-export function askConfiguredLLM(prompt: string, maxTokens: number): Promise<string> {
-  return askLLM(state.provider, state.apiKey, state.model, prompt, maxTokens);
+/** Sends a prompt or chat history using the currently configured AI provider and model. */
+export function askConfiguredLLM(input: string | ChatMessage[], maxTokens: number): Promise<string> {
+  return askLLM(state.provider, state.apiKey, state.model, input, maxTokens);
 }

@@ -39,6 +39,11 @@ export type Challenge = {
   requirements: string[];
 };
 
+export type ChatMessage = {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+};
+
 export type State = {
   provider: Provider;
   apiKey: string;
@@ -50,6 +55,7 @@ export type State = {
   selected: string;
   mode: 'select' | 'connect';
   feedback: string;
+  chatMessages: ChatMessage[];
   activeTab: 'problem' | 'notes' | 'feedback';
 };
 

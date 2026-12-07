@@ -9,6 +9,7 @@ export const defaults: State = {
   selected: '',
   mode: 'select',
   feedback: '',
+  chatMessages: [],
   activeTab: 'problem',
   challenge: {
     title: 'Design a URL shortener',
@@ -48,6 +49,7 @@ export function loadState(storage: Pick<Storage, 'getItem'>): State {
       ...structuredClone(defaults),
       ...parsed,
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+      chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
     };
   } catch {
     return structuredClone(defaults);

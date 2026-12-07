@@ -70,7 +70,7 @@ test.describe('Design Canvas', () => {
 
   test('connects two components by dragging from a port and edits the connection details', async ({ page }) => {
     await expect(page.locator('#connect-mode')).toHaveCount(0);
-    await page.selectOption('#edge-kind', 'async');
+    await expect(page.locator('#edge-kind')).toHaveCount(0);
 
     const sourcePort = page.locator('[data-node="client"] [data-port="right"]');
     const targetNode = page.locator('[data-node="cache"]');
@@ -85,9 +85,9 @@ test.describe('Design Canvas', () => {
     await page.mouse.up();
 
     await expect(page.locator('.canvas-count')).toHaveText('5 components · 5 connections');
-    await expect(page.locator('#connections path.edge-async')).toHaveCount(1);
+    await expect(page.locator('#connections path.edge-request')).toHaveCount(5);
 
-    const newEdgeLabel = page.locator('#connections text[data-edge]', { hasText: 'Message' });
+    const newEdgeLabel = page.locator('#connections text[data-edge]', { hasText: 'Request' });
     await newEdgeLabel.click();
 
     await expect(page.locator('.modal h2')).toContainText('Web & mobile clients → Redis cache');
@@ -275,6 +275,11 @@ test.describe('Problem Creator & AI Provider', () => {
         return;
       }
 
+      const lastMsg = body.messages[body.messages.length - 1]?.content ?? '';
+      const reply = lastMsg.includes('bottleneck')
+        ? 'The Link database is the primary write bottleneck; consider sharding.'
+        : 'Strength: Clear separation between gateway and compute.';
+
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -282,7 +287,7 @@ test.describe('Problem Creator & AI Provider', () => {
           choices: [
             {
               message: {
-                content: 'Strength: Clear separation between gateway and compute.',
+                content: reply,
               },
             },
           ],
@@ -295,12 +300,24 @@ test.describe('Problem Creator & AI Provider', () => {
     await page.click('#save-settings');
 
     await page.click('#analyze');
+    await expect(page.locator('#ai-chat-panel')).toBeVisible();
+    await expect(page.locator('.sidebar')).toHaveCount(0);
+
     await expect.poll(async () => {
       return await page.evaluate(() => {
         const raw = localStorage.getItem('sd-playground');
         return raw ? JSON.parse(raw).feedback : '';
       });
     }).toBe('Strength: Clear separation between gateway and compute.');
+    await expect(page.locator('#chat-messages')).toContainText('Strength: Clear separation between gateway and compute.');
+
+    await page.fill('#chat-input', 'Where is the bottleneck?');
+    await page.click('#chat-send');
+    await expect(page.locator('#chat-messages')).toContainText('The Link database is the primary write bottleneck; consider sharding.');
+
+    await page.click('#close-chat');
+    await expect(page.locator('#ai-chat-panel')).toHaveCount(0);
+    await expect(page.locator('.sidebar')).toBeVisible();
 
     await page.click('#nav-challenges');
     await page.click('#difficulty [data-value="Beginner"]');

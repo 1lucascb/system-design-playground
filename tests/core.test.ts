@@ -14,7 +14,9 @@ import {
   makeChallenge,
   parseChallengeResponse,
   getGroupMembers,
+  buildDesignContext,
   buildAnalysisPrompt,
+  buildChatMessages,
   exportDesignJson,
   parseDesignImport,
   askLLM,
@@ -131,19 +133,43 @@ describe('parseChallengeResponse', () => {
   });
 });
 
-describe('buildAnalysisPrompt', () => {
-  it('includes challenge title, components, connections, groups, and notes', () => {
+describe('buildDesignContext, buildAnalysisPrompt & buildChatMessages', () => {
+  it('structures only relevant challenge, component, connection kind/note, and group details without coordinates', () => {
+    const context = buildDesignContext({
+      challenge: defaults.challenge,
+      nodes: [{ id: 'n1', type: 'Compute', name: 'Worker', detail: 'Processes jobs', x: 175, y: 120, note: 'Stateless' }],
+      edges: [{ id: 'e1', from: 'n1', to: 'missing', label: 'gRPC', note: 'Retry 3x', kind: 'async' }],
+      groups: [{ id: 'g1', name: 'Worker Cluster', note: '3 autoscaled instances', x: 50, y: 50, width: 300, height: 200 }],
+    });
+
+    expect(context).toContain('Design a URL shortener');
+    expect(context).toContain('Worker (Compute): Processes jobs. Note: Stateless');
+    expect(context).toContain('Worker and Component are connected with ASYNC (gRPC) with an additional note of: Retry 3x');
+    expect(context).toContain('Worker Cluster — 3 autoscaled instances. Contains: Worker');
+    expect(context).not.toContain('175');
+    expect(context).not.toContain('300');
+
     const prompt = buildAnalysisPrompt({
       challenge: defaults.challenge,
       nodes: [{ id: 'n1', type: 'Compute', name: 'Worker', detail: 'Processes jobs', x: 100, y: 100, note: 'Stateless' }],
       edges: [{ id: 'e1', from: 'n1', to: 'missing', label: 'gRPC', note: 'Retry 3x' }],
       groups: [{ id: 'g1', name: 'Worker Cluster', note: '3 autoscaled instances', x: 50, y: 50, width: 300, height: 200 }],
     });
+    expect(prompt).toContain('Worker and Component are connected with REQUEST (gRPC) with an additional note of: Retry 3x');
 
-    expect(prompt).toContain('Design a URL shortener');
-    expect(prompt).toContain('Worker (Compute): Processes jobs. Note: Stateless');
-    expect(prompt).toContain('Worker -> Component via gRPC. Note: Retry 3x');
-    expect(prompt).toContain('Worker Cluster: 3 autoscaled instances. Contains: Worker');
+    const messages = buildChatMessages(
+      {
+        challenge: defaults.challenge,
+        nodes: [{ id: 'n1', type: 'Compute', name: 'Worker', detail: 'Processes jobs', x: 100, y: 100, note: '' }],
+        edges: [],
+        groups: [],
+      },
+      [{ role: 'user', content: 'Where is the bottleneck?' }],
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0].role).toBe('system');
+    expect(messages[0].content).toContain('Worker (Compute): Processes jobs');
+    expect(messages[1]).toEqual({ role: 'user', content: 'Where is the bottleneck?' });
   });
 });
 

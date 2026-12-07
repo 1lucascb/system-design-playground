@@ -1,14 +1,15 @@
 import './style.css';
 import './workspace.css';
-import { deleteSelected, getScreen, registerRender, setScreen, state } from './store';
+import { deleteSelected, getScreen, isChatOpen, registerRender, setScreen, state } from './store';
 import { icon, isModalOpen, isTypingTarget, refreshIcons } from './ui/dom';
 import { applyViewport, drawEdges, renderDesignPage } from './canvas/render';
 import { wireCanvasInteractions } from './canvas/interactions';
+import { wireChatPanel } from './chat/chatPanel';
 import { renderChallengesPage, wireChallengesPage } from './views/challenges';
 import { openNotes } from './modals/notesModal';
 import { openSettings } from './modals/settingsModal';
 import { openChallenge } from './modals/challengeModal';
-import { analyzeDesign, exportDesignFile, importDesignFile } from './actions/designActions';
+import { analyzeDesign, exportDesignFile, importDesignFile, sendChatMessage } from './actions/designActions';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -58,14 +59,16 @@ function wireShell(): void {
 
 function render(): void {
   const design = getScreen() === 'design';
+  const chatOpen = design && isChatOpen();
   app.innerHTML =
-    renderSidebar(design) +
-    `<main class="main">${!design ? renderTopbar() : ''}${design ? renderDesignPage() : renderChallengesPage()}</main><div id="modal-root"></div><div class="toast" id="toast"></div>`;
+    (chatOpen ? '' : renderSidebar(design)) +
+    `<main class="main${chatOpen ? ' chat-open' : ''}">${!design ? renderTopbar() : ''}${design ? renderDesignPage() : renderChallengesPage()}</main><div id="modal-root"></div><div class="toast" id="toast"></div>`;
 
   if (design) {
     applyViewport();
     drawEdges();
     wireCanvasInteractions();
+    if (chatOpen) wireChatPanel(sendChatMessage);
   } else {
     wireChallengesPage();
   }

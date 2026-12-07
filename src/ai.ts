@@ -1,4 +1,4 @@
-import type { Challenge, GroupItem, Provider, State } from './types';
+import type { Challenge, ChatMessage, GroupItem, Provider, State } from './types';
 import { nodeName } from './catalog';
 import { getGroupMembers } from './geometry';
 
@@ -102,18 +102,62 @@ export function parseChallengeResponse(raw: string, fallback: Challenge, difficu
   return { ...fallback, ...parsed, difficulty, topic };
 }
 
-/** Formats the current architecture state into an AI review prompt. */
-export function buildAnalysisPrompt(state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] }): string {
+/** Extracts only the relevant architecture context for the LLM, omitting UI coordinates and IDs. */
+export function buildDesignContext(state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] }): string {
+  const { challenge, nodes, edges } = state;
   const groups = state.groups ?? [];
+
+  const requirements = challenge.requirements?.length
+    ? `\nRequirements:\n${challenge.requirements.map(r => `- ${r}`).join('\n')}`
+    : '';
+
+  const components = nodes.length
+    ? nodes
+        .map(n => `- ${n.name} (${n.type}): ${n.detail}${n.note ? `. Note: ${n.note}` : ''}`)
+        .join('\n')
+    : '- None yet';
+
+  const connections = edges.length
+    ? edges
+        .map(e => {
+          const from = nodeName(nodes, e.from);
+          const to = nodeName(nodes, e.to);
+          const kind = (e.kind ?? 'request').toUpperCase();
+          const label = e.label ? ` (${e.label})` : '';
+          const note = e.note ? ` with an additional note of: ${e.note}` : '';
+          return `- ${from} and ${to} are connected with ${kind}${label}${note}`;
+        })
+        .join('\n')
+    : '- None yet';
+
   const groupSection = groups.length
     ? `\n\nGroups / Clusters:\n${groups
         .map(g => {
-          const members = getGroupMembers(g, state.nodes).map(m => m.name);
-          return `- ${g.name}: ${g.note || 'no note'}. Contains: ${members.length ? members.join(', ') : 'none'}`;
+          const members = getGroupMembers(g, nodes).map(m => m.name);
+          const note = g.note ? ` — ${g.note}` : '';
+          return `- ${g.name}${note}. Contains: ${members.length ? members.join(', ') : 'none'}`;
         })
         .join('\n')}`
     : '';
-  return `You are a thoughtful system design interviewer. Review this candidate's architecture for the problem: ${state.challenge.title}. Brief: ${state.challenge.brief}\n\nComponents:\n${state.nodes.map(n => `- ${n.name} (${n.type}): ${n.detail}. Note: ${n.note || 'none'}`).join('\n')}\n\nConnections:\n${state.edges.map(e => `- ${nodeName(state.nodes, e.from)} -> ${nodeName(state.nodes, e.to)} via ${e.label}. Note: ${e.note || 'none'}`).join('\n')}${groupSection}\n\nGive concise, practical feedback in markdown: one strength, two key questions/trade-offs to explore, one likely bottleneck or failure mode, and one suggested next step. Be constructive, specific, and do not assume components the candidate has not drawn.`;
+
+  return `Problem: ${challenge.title} (${challenge.difficulty} · ${challenge.topic})\nBrief: ${challenge.brief}${requirements}\n\nComponents:\n${components}\n\nConnections:\n${connections}${groupSection}`;
+}
+
+/** Formats the current architecture state into an AI review prompt. */
+export function buildAnalysisPrompt(state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] }): string {
+  return `You are a thoughtful system design interviewer. Review this candidate's architecture.\n\n${buildDesignContext(state)}\n\nGive concise, practical feedback in markdown: one strength, two key questions/trade-offs to explore, one likely bottleneck or failure mode, and one suggested next step. Be constructive, specific, and do not assume components the candidate has not drawn.`;
+}
+
+/** Builds the multi-turn chat message array with up-to-date architecture context in the system prompt. */
+export function buildChatMessages(
+  state: Pick<State, 'challenge' | 'nodes' | 'edges'> & { groups?: GroupItem[] },
+  history: ChatMessage[],
+): ChatMessage[] {
+  const systemMessage: ChatMessage = {
+    role: 'system',
+    content: `You are a thoughtful system design interviewer and architecture coach. Help the user analyze and iterate on their current design based strictly on the architecture context below. Be concise, practical, and specific; use markdown formatting; do not assume components or connections that are not listed.\n\nCurrent Architecture Context:\n${buildDesignContext(state)}`,
+  };
+  return [systemMessage, ...history];
 }
 
 /** Sends a chat completion request to the configured LLM provider. */
@@ -121,10 +165,11 @@ export async function askLLM(
   provider: Provider,
   apiKey: string,
   model: string,
-  prompt: string,
+  input: string | ChatMessage[],
   maxTokens: number,
   origin = typeof location !== 'undefined' ? location.origin : '',
 ): Promise<string> {
+  const messages: ChatMessage[] = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
   const config: Record<Provider, { url: string; headers: Record<string, string> }> = {
     NVIDIA: {
       url: 'https://integrate.api.nvidia.com/v1/chat/completions',
@@ -149,8 +194,8 @@ export async function askLLM(
     headers: { 'Content-Type': 'application/json', ...c.headers },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.6,
+      messages,
+      temperature: 0.3,
       max_tokens: maxTokens,
     }),
   });

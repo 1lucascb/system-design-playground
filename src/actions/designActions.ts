@@ -1,6 +1,16 @@
-import { buildAnalysisPrompt, makeChallenge, parseChallengeResponse } from '../ai';
+import { buildChatMessages, makeChallenge, parseChallengeResponse } from '../ai';
 import { exportDesignJson, parseDesignImport } from '../serialization';
-import { askConfiguredLLM, persist, saveRender, setScreen, state, triggerRender } from '../store';
+import {
+  askConfiguredLLM,
+  isChatLoading,
+  persist,
+  saveRender,
+  setChatLoading,
+  setChatOpen,
+  setScreen,
+  state,
+  triggerRender,
+} from '../store';
 import { closeModal, toast } from '../ui/dom';
 import { openSettings } from '../modals/settingsModal';
 
@@ -35,6 +45,7 @@ export async function importDesignFile(input: HTMLInputElement): Promise<void> {
     state.groups = imported.groups;
     state.selected = '';
     state.feedback = '';
+    state.chatMessages = [];
     saveRender();
     toast('Design imported');
   } catch {
@@ -44,25 +55,66 @@ export async function importDesignFile(input: HTMLInputElement): Promise<void> {
   }
 }
 
-/** Sends the current architecture to the configured AI provider for review. */
+/** Opens the right-side AI chat and requests an initial review of the current architecture. */
 export async function analyzeDesign(): Promise<void> {
   if (!state.apiKey) {
     openSettings();
     toast('Connect a provider to request AI feedback');
     return;
   }
-  const btn = document.querySelector<HTMLButtonElement>('#analyze');
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span> Reviewing…';
-  }
+  if (isChatLoading()) return;
+
+  setChatOpen(true);
   state.activeTab = 'feedback';
+  state.chatMessages.push({
+    role: 'user',
+    content: 'Analyze my current architecture design.',
+  });
+  setChatLoading(true);
+  persist();
   triggerRender();
-  const prompt = buildAnalysisPrompt(state);
+
+  const messages = buildChatMessages(state, state.chatMessages);
   try {
-    state.feedback = await askConfiguredLLM(prompt, 650);
+    const reply = await askConfiguredLLM(messages, 800);
+    state.feedback = reply;
+    state.chatMessages.push({ role: 'assistant', content: reply });
   } catch (err) {
-    state.feedback = `I couldn't reach ${state.provider}. Check your API key and provider connection, then try again.\n\n${err instanceof Error ? err.message : 'Network error'}`;
+    const errorMsg = `I couldn't reach ${state.provider}. Check your API key and provider connection, then try again.\n\n${err instanceof Error ? err.message : 'Network error'}`;
+    state.feedback = errorMsg;
+    state.chatMessages.push({ role: 'assistant', content: errorMsg });
+  } finally {
+    setChatLoading(false);
+  }
+  persist();
+  triggerRender();
+}
+
+/** Sends a follow-up user message in the AI architecture chat with the latest design context. */
+export async function sendChatMessage(text: string): Promise<void> {
+  const trimmed = text.trim();
+  if (!trimmed || isChatLoading()) return;
+  if (!state.apiKey) {
+    openSettings();
+    toast('Connect a provider to request AI feedback');
+    return;
+  }
+
+  state.chatMessages.push({ role: 'user', content: trimmed });
+  setChatLoading(true);
+  persist();
+  triggerRender();
+
+  const messages = buildChatMessages(state, state.chatMessages);
+  try {
+    const reply = await askConfiguredLLM(messages, 800);
+    state.feedback = reply;
+    state.chatMessages.push({ role: 'assistant', content: reply });
+  } catch (err) {
+    const errorMsg = `I couldn't reach ${state.provider}. Check your API key and provider connection, then try again.\n\n${err instanceof Error ? err.message : 'Network error'}`;
+    state.chatMessages.push({ role: 'assistant', content: errorMsg });
+  } finally {
+    setChatLoading(false);
   }
   persist();
   triggerRender();
@@ -99,7 +151,9 @@ export async function generateChallenge(
   state.groups = [];
   state.selected = '';
   state.feedback = '';
+  state.chatMessages = [];
   state.activeTab = 'problem';
+  setChatOpen(false);
   persist();
   if (options.closeActiveModal) closeModal();
   setScreen('design');

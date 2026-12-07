@@ -2,8 +2,9 @@ import type { GroupItem, NodeItem } from '../types';
 import { nodeColorClass, typeIcons } from '../catalog';
 import { edgeCurvePath } from '../geometry';
 import { escapeHtml } from '../utils';
-import { getEdgeKind, state, viewport } from '../store';
+import { isChatLoading, isChatOpen, state, viewport } from '../store';
 import { icon } from '../ui/dom';
+import { renderChatPanel } from '../chat/chatPanel';
 
 export type ConnectPreview = {
   fromId: string;
@@ -52,9 +53,8 @@ export function nodeHtml(n: NodeItem): string {
 export function drawEdges(): void {
   const svg = document.querySelector<SVGSVGElement>('#connections');
   if (!svg) return;
-  const edgeKind = getEdgeKind();
   const preview = connectPreview
-    ? `<path class="edge-preview edge-${edgeKind}" d="${edgeCurvePath(connectPreview.ax, connectPreview.ay, connectPreview.bx, connectPreview.by)}"/>`
+    ? `<path class="edge-preview edge-request" d="${edgeCurvePath(connectPreview.ax, connectPreview.ay, connectPreview.bx, connectPreview.by)}"/>`
     : '';
   svg.innerHTML =
     state.edges
@@ -77,9 +77,10 @@ export function drawEdges(): void {
 
 /** Renders the main design canvas workspace HTML. */
 export function renderDesignPage(): string {
-  const edgeKind = getEdgeKind();
   const { zoom } = viewport;
-  return `<section class="design-page">
-  <section class="canvas-card canvas-workspace"><div class="canvas-toolbar"><div class="canvas-title"><span class="canvas-indicator"></span><strong>Architecture canvas</strong><span class="canvas-problem-title">${escapeHtml(state.challenge.title)}</span><span class="canvas-count">${state.nodes.length} components · ${state.edges.length} connections</span></div><div class="canvas-actions"><button class="tool-button" id="canvas-notes" title="Design notes">${icon('note')}<span>Notes</span></button><select class="edge-kind-select" id="edge-kind" aria-label="New connection type"><option value="request" ${edgeKind === 'request' ? 'selected' : ''}>Request</option><option value="async" ${edgeKind === 'async' ? 'selected' : ''}>Async</option><option value="replication" ${edgeKind === 'replication' ? 'selected' : ''}>Replication</option><option value="stream" ${edgeKind === 'stream' ? 'selected' : ''}>Stream</option></select><span class="toolbar-divider"></span><button class="tool-button" id="export-json" title="Export design as JSON"><span>Export</span></button><button class="tool-button" id="import-json" title="Import design from JSON"><span>Import</span></button><input type="file" id="import-file" accept=".json,application/json" hidden><span class="toolbar-divider"></span><button class="tool-button zoom-pill" id="zoom-indicator" title="Reset zoom">${Math.round(zoom * 100)}%</button><button class="tool-button" id="fit-canvas" title="Fit canvas">${icon('fit')}<span>Fit</span></button><button class="button analyze-button" id="analyze">${icon('spark')} Analyze design</button></div></div>
-  <div class="canvas" id="canvas"><div class="canvas-grid"></div><div class="canvas-stage" id="canvas-stage"><div id="groups">${state.groups.map(g => groupHtml(g)).join('')}</div><svg class="connections" id="connections" aria-label="Architecture connections"></svg><div id="nodes">${state.nodes.map(n => nodeHtml(n)).join('')}</div></div><div class="canvas-hint"><span class="hint-key">⌖</span> Scroll to zoom <span class="hint-separator">·</span> Drag canvas to pan <span class="hint-separator">·</span> Drag port to connect</div><div class="canvas-fab-row"><button class="add-component add-group-btn" id="add-group">${icon('plus')} Add group</button><button class="add-component" id="add-component">${icon('plus')} Add component</button></div></div><div class="canvas-footer"><div class="legend"><span><i class="legend-dot compute"></i>Compute</span><span><i class="legend-dot storage"></i>Storage</span><span><i class="legend-dot database"></i>Database</span><span><i class="legend-dot network"></i>Network</span><span><i class="legend-dot queue"></i>Queue</span><span><i class="legend-dot security"></i>Security</span></div><span class="canvas-footer-right">LOCAL CANVAS <span class="footer-divider">/</span> AUTO-SAVED</span></div></section></section>`;
+  const chatOpen = isChatOpen();
+  const chatLoading = isChatLoading();
+  return `<section class="design-page ${chatOpen ? 'with-chat' : ''}">
+  <section class="canvas-card canvas-workspace"><div class="canvas-toolbar"><div class="canvas-title"><span class="canvas-indicator"></span><strong>Architecture canvas</strong><span class="canvas-problem-title">${escapeHtml(state.challenge.title)}</span><span class="canvas-count">${state.nodes.length} components · ${state.edges.length} connections</span></div><div class="canvas-actions"><button class="tool-button" id="canvas-notes" title="Design notes">${icon('note')}<span>Notes</span></button><span class="toolbar-divider"></span><button class="tool-button" id="export-json" title="Export design as JSON"><span>Export</span></button><button class="tool-button" id="import-json" title="Import design from JSON"><span>Import</span></button><input type="file" id="import-file" accept=".json,application/json" hidden><span class="toolbar-divider"></span><button class="tool-button zoom-pill" id="zoom-indicator" title="Reset zoom">${Math.round(zoom * 100)}%</button><button class="tool-button" id="fit-canvas" title="Fit canvas">${icon('fit')}<span>Fit</span></button><button class="button analyze-button" id="analyze" ${chatLoading ? 'disabled' : ''}>${chatLoading ? '<span class="spinner"></span> Analyzing…' : `${icon('spark')} Analyze design`}</button></div></div>
+  <div class="canvas" id="canvas"><div class="canvas-grid"></div><div class="canvas-stage" id="canvas-stage"><div id="groups">${state.groups.map(g => groupHtml(g)).join('')}</div><svg class="connections" id="connections" aria-label="Architecture connections"></svg><div id="nodes">${state.nodes.map(n => nodeHtml(n)).join('')}</div></div><div class="canvas-hint"><span class="hint-key">⌖</span> Scroll to zoom <span class="hint-separator">·</span> Drag canvas to pan <span class="hint-separator">·</span> Drag port to connect</div><div class="canvas-fab-row"><button class="add-component add-group-btn" id="add-group">${icon('plus')} Add group</button><button class="add-component" id="add-component">${icon('plus')} Add component</button></div></div><div class="canvas-footer"><div class="legend"><span><i class="legend-dot compute"></i>Compute</span><span><i class="legend-dot storage"></i>Storage</span><span><i class="legend-dot database"></i>Database</span><span><i class="legend-dot network"></i>Network</span><span><i class="legend-dot queue"></i>Queue</span><span><i class="legend-dot security"></i>Security</span></div><span class="canvas-footer-right">LOCAL CANVAS <span class="footer-divider">/</span> AUTO-SAVED</span></div></section>${chatOpen ? renderChatPanel() : ''}</section>`;
 }

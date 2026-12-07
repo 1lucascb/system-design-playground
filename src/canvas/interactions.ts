@@ -1,6 +1,6 @@
-import type { EdgeKind, GroupItem } from '../types';
+import type { GroupItem } from '../types';
 import { portCoords, screenToWorld, zoomAtPoint } from '../geometry';
-import { getEdgeKind, persist, saveRender, setEdgeKind, state, updateSaved, viewport } from '../store';
+import { persist, saveRender, state, updateSaved, viewport } from '../store';
 import { applyViewport, drawEdges, getConnectPreview, setConnectPreview } from './render';
 import { openEdgeEditor } from '../modals/edgeEditor';
 import { openGroupEditor } from '../modals/groupEditor';
@@ -163,20 +163,13 @@ function endConnect(e: PointerEvent): void {
     const hovered = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.arch-node');
     const targetId = hovered?.dataset.node;
     if (targetId && targetId !== connectDrag.fromId) {
-      const edgeKind = getEdgeKind();
-      const labels: Record<EdgeKind, string> = {
-        request: 'Request',
-        async: 'Message',
-        replication: 'Replicate',
-        stream: 'Events',
-      };
       state.edges.push({
         id: crypto.randomUUID(),
         from: connectDrag.fromId,
         to: targetId,
-        label: labels[edgeKind],
+        label: 'Request',
         note: '',
-        kind: edgeKind,
+        kind: 'request',
       });
       setConnectPreview(null);
       saveRender();
@@ -225,10 +218,6 @@ function endDrag(e: PointerEvent): void {
 
 /** Attaches all canvas toolbar, viewport, node, edge, and group event handlers. */
 export function wireCanvasInteractions(): void {
-  document.querySelector<HTMLSelectElement>('#edge-kind')?.addEventListener('change', e => {
-    setEdgeKind((e.currentTarget as HTMLSelectElement).value as EdgeKind);
-  });
-
   document.querySelector('#add-component')?.addEventListener('click', openComponentPicker);
   document.querySelector('#add-group')?.addEventListener('click', () => {
     const g: GroupItem = {
