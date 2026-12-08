@@ -22,16 +22,43 @@ jobs:
         run: npm ci
 
       - name: Run unit tests
+        id: unit
         run: npm test
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
+        id: e2e
         run: npm run test:e2e
 
       - name: Build application
+        id: build
         run: npm run build
+
+      - name: Generate CI report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "# CI Pipeline Report"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| Unit Tests | ${{ steps.unit.outcome == 'success' && '✅ Passed' || steps.unit.outcome == 'failure' && '❌ Failed' || '⏭️ Skipped' }} |"
+            echo "| E2E Tests | ${{ steps.e2e.outcome == 'success' && '✅ Passed' || steps.e2e.outcome == 'failure' && '❌ Failed' || '⏭️ Skipped' }} |"
+            echo "| Build | ${{ steps.build.outcome == 'success' && '✅ Passed' || steps.build.outcome == 'failure' && '❌ Failed' || '⏭️ Skipped' }} |"
+            echo ""
+            echo "## Run Information"
+            echo ""
+            echo "| Property | Value |"
+            echo "|---|---|"
+            echo "| Branch | \`${GITHUB_REF_NAME}\` |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Workflow | ${GITHUB_WORKFLOW} |"
+            echo "| Run | [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright artifacts on failure
         if: failure()

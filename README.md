@@ -71,3 +71,4 @@ npm run dev
 | `npm run build` | Type-check with `tsc` and build for production |
 | `npm test` | Run Vitest unit tests |
 | `npm run test:e2e` | Run Playwright end-to-end tests |
+
